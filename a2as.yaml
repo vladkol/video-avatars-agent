@@ -1,0 +1,208 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: vladkol/video-avatars-agent
+    source: https://github.com/vladkol/video-avatars-agent
+    branch: main
+    commit: "4a8c4997"
+    scope: [agents/video_avatar_agent/agent.py, agents/video_avatar_agent/utils/utils.py, agents/video_avatar_agent/utils/auth_provider.py,
+      agents/video_avatar_agent/__init__.py, agents/video_avatar_agent/subagents.py, agents/video_avatar_agent/utils/storage_utils.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T16:30:53Z'
+    url: https://a2as.org/certified/agents/vladkol/video-avatars-agent
+  signatures:
+    digest: sha256:E4bPoTpdku-kFH4YX4o24wvanucmWJO1FQm7ENuVDTM
+    key: ed25519:9gDB9YWs4bnQsVY5I7gNsVHxr2f4ygtd8QcN24yrdOk
+    sig: ed25519:5XokPCNIj4PkO_tEywneOXy2gy7wF_MNBIHoRZ5g0fxbxcHttKf9YFcXtY_nBsQ3uAEqgpW_6ONZRaMnR7bMDw
+
+agents:
+  root_agent:
+    type: instance
+    models: [gemini-2.5-pro]
+    tools: [agent_tool, agent_tool]
+    params:
+      name: root_agent
+      before_model_callback: before_model_callback
+  script_sequencer_agent:
+    type: instance
+    models: [gemini-2.5-pro]
+    params:
+      name: script_sequencer_agent
+      description: "Script Sequencer Agent.\n    Input:\n    1. Training script.\n    "
+      instruction:
+        function: load_prompt_from_file
+        type: file_load
+        file: script_sequencer_agent.md
+  video_agent:
+    type: instance
+    models: [gemini-2.5-pro]
+    tools: [mcp_toolset_generate_video]
+    mcp: [mcp_toolset_generate_video]
+    params:
+      name: video_agent
+      description: "Video Agent.\n\n    Input:\n    -   The character description.\n    -   The script chunk (as ## SCRIPT\
+        \ section).\n    -   The starting frame image (one of the character views).\n    "
+      instruction:
+        function: load_prompt_from_file
+        type: file_load
+        file: video_agent.md
+      after_tool_callback: extract_media_callback
+      before_tool_callback: before_tool_callback
+
+models:
+  gemini-2.5-pro:
+    type: literal
+    agents: [root_agent, script_sequencer_agent, video_agent]
+
+tools:
+  agent_tool:
+    type: agent
+    agents: [root_agent]
+    params:
+      wrapper: AgentTool
+  mcp_toolset_generate_video:
+    type: mcp
+    agents: [video_agent]
+    params:
+      class: McpToolset
+      mcp_server: mcp_toolset_generate_video
+
+mcp:
+  mcp_toolset_generate_video:
+    type: network
+    url: /
+    agents: [video_agent]
+    params:
+      class: McpToolset
+      connection_type: StreamableHTTPConnectionParams
+      tool_filter: [generate_video]
+      header_provider: IdentityTokenHeaderProvider('/')
+
+imports:
+  Agent: google.adk.agents.Agent
+  AgentTool: google.adk.tools.AgentTool
+  Any: typing.Any
+  auth: google.auth
+  AuthorizedSession: google.auth.transport.requests.AuthorizedSession
+  BaseModel: pydantic.BaseModel
+  BaseTool: google.adk.tools.BaseTool
+  Blob: google.cloud.storage.Blob
+  Bucket: google.cloud.storage.Bucket
+  CallbackContext: google.adk.agents.callback_context.CallbackContext
+  Client: google.cloud.storage.Client
+  DefaultCredentialsError: google.auth.exceptions.DefaultCredentialsError
+  Dict: typing.Dict
+  download_data_from_gcs: utils.storage_utils.download_data_from_gcs
+  exceptions: google.api_core.exceptions
+  fetch_id_token_credentials: google.oauth2.id_token.fetch_id_token_credentials
+  hashlib: hashlib
+  httpx: httpx
+  IdentityTokenHeaderProvider: utils.auth_provider.IdentityTokenHeaderProvider
+  json: json
+  LlmAgent: google.adk.agents.LlmAgent
+  LlmRequest: google.adk.models.llm_request.LlmRequest
+  LlmResponse: google.adk.models.llm_response.LlmResponse
+  load_dotenv: dotenv.load_dotenv
+  load_prompt_from_file: utils.utils.load_prompt_from_file
+  logging: logging
+  McpToolset: google.adk.tools.mcp_tool.mcp_toolset.McpToolset
+  mimetypes: mimetypes
+  Optional: typing.Optional
+  os: os
+  Path: pathlib.Path
+  ReadonlyContext: google.adk.agents.readonly_context.ReadonlyContext
+  Request: google.auth.transport.requests.Request
+  root_agent: agent.root_agent
+  script_sequencer_agent: subagents.script_sequencer_agent
+  StreamableHTTPConnectionParams: google.adk.tools.mcp_tool.mcp_session_manager.StreamableHTTPConnectionParams
+  subprocess: subprocess
+  sys: sys
+  TokenState: google.auth.credentials.TokenState
+  ToolContext: google.adk.tools.ToolContext
+  types: google.genai.types
+  upload_data_to_gcs: utils.storage_utils.upload_data_to_gcs
+  urlparse: urllib.parse.urlparse
+  uuid: uuid
+  video_agent: subagents.video_agent
+
+functions:
+  __call__:
+    type: sync
+    module: agents.video_avatar_agent.utils.auth_provider
+    args: [self, context]
+    params:
+      returns: Dict
+  __init__:
+    type: sync
+    module: agents.video_avatar_agent.utils.auth_provider
+    args: [self, remote_service_url]
+  before_model_callback:
+    type: async
+    module: agents.video_avatar_agent.subagents
+    args: [callback_context, llm_request]
+  before_tool_callback:
+    type: sync
+    module: agents.video_avatar_agent.subagents
+    args: [tool, args, tool_context]
+    params:
+      returns: Optional[Dict]
+  download_data_from_gcs:
+    type: sync
+    module: agents.video_avatar_agent.utils.storage_utils
+    args: [url]
+    params:
+      returns: types.Blob
+  extract_media_callback:
+    type: async
+    module: agents.video_avatar_agent.subagents
+    args: [tool, args, tool_context, tool_response]
+    params:
+      returns: Optional[Dict]
+  load_prompt_from_file:
+    type: sync
+    module: agents.video_avatar_agent.utils.utils
+    args: [filename]
+    params:
+      returns: str
+  upload_data_to_gcs:
+    type: async
+    module: agents.video_avatar_agent.utils.storage_utils
+    args: [agent_id, data, mime_type]
+    params:
+      returns: str
+
+variables:
+  AI_ASSETS_BUCKET:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [agents.video_avatar_agent.utils.storage_utils]
+  GOOGLE_CLOUD_PROJECT:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [agents.video_avatar_agent.utils.storage_utils]
+  MEDIA_MCP_SERVER_URL:
+    type: env
+    params:
+      caller: [os.environ.get]
+      path: [agents.video_avatar_agent.subagents]
+
+files:
+  filepath:
+    type: variable
+    actions: [read]
+    params:
+      caller: [open]
+      alias: [f]
+
+processes:
+  gcloud:
+    type: shell
+    actions: [exec]
+    args: [[auth, print-identity-token, -q]]
+    params:
+      caller: [subprocess.check_output]
+      shell: ["False"]
